@@ -336,6 +336,17 @@ rl.on('line', async (line) => {
                 tags: { type: "array", items: { type: "string" } }
               }
             }
+          },
+          {
+            name: "memory.delete",
+            description: "Delete a memory entry by ID",
+            inputSchema: {
+              type: "object",
+              required: ["id"],
+              properties: {
+                id: { type: "string", description: "The UUID of the memory to delete" }
+              }
+            }
           }
         ];
         process.stdout.write(JSON.stringify({
@@ -431,6 +442,56 @@ rl.on('line', async (line) => {
                 isError: false
               }
             }) + '\n');
+          } catch (error) {
+            process.stdout.write(JSON.stringify({
+              jsonrpc: "2.0",
+              id,
+              result: {
+                content: [{ type: "text", text: JSON.stringify({ success: false, error: error.message }) }],
+                isError: true
+              }
+            }) + '\n');
+          }
+        } else if (toolName === 'memory.delete') {
+          try {
+            if (!dbInitialized) await initializeDatabase();
+            const { id: memoryId } = toolArgs;  // FIX: Renamed 'id' to 'memoryId' to avoid shadowing request 'id'
+            
+            if (!memoryId) {
+              process.stdout.write(JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  content: [{ type: "text", text: JSON.stringify({ success: false, error: "Memory ID is required" }) }],
+                  isError: true
+                }
+              }) + '\n');
+              return;
+            }
+            
+            const query = 'DELETE FROM memories WHERE id = $1 RETURNING *';
+            const dbResult = await pool.query(query, [memoryId]);
+            
+            if (dbResult.rows.length === 0) {
+              process.stdout.write(JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  content: [{ type: "text", text: JSON.stringify({ success: false, error: `Memory with ID ${memoryId} not found` }) }],
+                  isError: true
+                }
+              }) + '\n');
+            } else {
+              sendLogMessage('info', 'Memory deleted successfully', { id: memoryId });
+              process.stdout.write(JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                result: {
+                  content: [{ type: "text", text: JSON.stringify({ success: true, deleted: dbResult.rows[0] }) }],
+                  isError: false
+                }
+              }) + '\n');
+            }
           } catch (error) {
             process.stdout.write(JSON.stringify({
               jsonrpc: "2.0",
